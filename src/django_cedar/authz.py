@@ -15,6 +15,7 @@ from typing import cast
 
 from cedarpy import is_authorized
 from cedarpy import policies_to_json_str
+from cedarpy import PolicySet
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.base_user import AbstractBaseUser
@@ -171,6 +172,22 @@ _REDACT = (
 
 
 @lru_cache(maxsize=8)
+def _parsed_policies(policies: str) -> PolicySet | str:
+    """The policies as a parsed ``PolicySet``, built once per policy text.
+
+    Parsing is most of what an ``is_authorized`` call costs, so a fresh
+    ``Authz`` per check (``create_authz()``) would otherwise re-parse the
+    whole file every time. Text that doesn't parse is returned as it is, so
+    Cedar reports it as an evaluation error exactly as before: denied, or
+    ``ForbidPolicyError`` when skipped forbids raise.
+    """
+    try:
+        return PolicySet.from_str(policies)
+    except ValueError:
+        return policies
+
+
+@lru_cache(maxsize=8)
 def _policy_effects(policies: str) -> dict[str, tuple[str, str | None]]:
     """Map Cedar's policy ids to ``(effect, @id annotation)``."""
     try:
@@ -245,7 +262,9 @@ class Authz:
         )
         logger.debug(f"Entities:\n {json.dumps(entity_dicts, indent=2)}")
         logger.debug(f"AuthRequest:\n {json.dumps(authz_request, indent=2)}")
-        authz_result = is_authorized(authz_request, self.policies, entity_dicts)
+        authz_result = is_authorized(
+            authz_request, _parsed_policies(self.policies), entity_dicts
+        )
         self._check_evaluation_errors(authz_result.diagnostics.errors, action)
         if not authz_result.allowed:
             logger.info(

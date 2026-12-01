@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Policies are parsed once per policy text and reused, instead of on every
+  `authorize()` call. Parsing was most of what a check cost: on a 25 KB
+  policy file it was about 1 ms of CPU per check against 0.06 ms with the
+  parsed set, so a page that shows a control per row of a list paid it many
+  times over. Policy text that doesn't parse is still reported as an
+  evaluation error, as before.
+- Requires `cedarpy>=4.8.5`, the first release with a reusable `PolicySet`.
+
 ## [0.4.1] - 2026-11-26
 
 ### Fixed
